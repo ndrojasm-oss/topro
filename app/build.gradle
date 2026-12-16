@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'pro.toprojas.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'pro.toprojas.app'
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName '1.0.' + (System.getenv('VERSION_CODE') ?: '1')
+    }
+
+    // La clave de firma llega desde el secreto KEYSTORE_B64 del repositorio (no se guarda en el código).
+    def clave = file('toprojas.keystore')
+    signingConfigs {
+        fija {
+            storeFile clave
+            storePassword System.getenv('KEYSTORE_PASS') ?: 'toprojas'
+            keyAlias 'toprojas'
+            keyPassword System.getenv('KEYSTORE_PASS') ?: 'toprojas'
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            if (clave.exists()) {
+                signingConfig signingConfigs.fija
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

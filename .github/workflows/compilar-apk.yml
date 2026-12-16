@@ -1,0 +1,77 @@
+name: Compilar APK TOPRojas
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar el proyecto
+        run: |
+          mkdir -p _build
+          if [ -f TOPRojas_APK_proyecto.zip ]; then
+            unzip -q -o TOPRojas_APK_proyecto.zip -d _build
+          else
+            rsync -a --exclude _build --exclude .git ./ _build/
+          fi
+          PROJ=$(dirname "$(find _build -name settings.gradle | head -1)")
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+          # Si subes un HTML nuevo con este nombre a la raíz del repositorio, se usa ese.
+          if [ -f TOPRojas_pro_profesional.html ]; then
+            cp TOPRojas_pro_profesional.html "$PROJ/app/src/main/assets/index.html"
+            echo "Usando el HTML de la raíz del repositorio"
+          fi
+          ls -la "$PROJ/app/src/main/assets"
+
+      - name: Colocar la clave de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$PROJ/app/toprojas.keystore"
+            echo "Clave de firma fija colocada"
+          else
+            echo "Sin secreto KEYSTORE_B64: se usará una clave temporal"
+          fi
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar el APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          cd "$PROJ"
+          gradle assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/TOPRojas.apk"
+
+      - name: Guardar el APK (Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TOPRojas-APK
+          path: TOPRojas.apk
+
+      - name: Publicar el APK para descargarlo desde el móvil (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: TOPRojas APK versión ${{ github.run_number }}
+          body: Descarga el archivo TOPRojas.apk desde el móvil e instálalo.
+          files: TOPRojas.apk
+          make_latest: true
